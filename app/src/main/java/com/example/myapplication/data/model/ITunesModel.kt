@@ -1,6 +1,7 @@
 package com.example.myapplication.data.model
 
 import com.google.gson.annotations.SerializedName
+import java.net.URLEncoder
 
 data class ITunesSearchResponse(
     @SerializedName("resultCount") val resultCount: Int,
@@ -21,7 +22,12 @@ data class ITunesTrackDto(
         val artist = artistName ?: "Unknown Artist"
         val album = collectionName ?: "Single"
         val highResArt = artworkUrl100?.replace("100x100bb", "600x600bb")
-        val webUrl = trackViewUrl ?: "https://open.spotify.com/search/${name.replace(" ", "%20")}"
+        val searchQuery = try {
+            URLEncoder.encode("$name $artist", "UTF-8")
+        } catch (_: Exception) {
+            "$name $artist".replace(" ", "%20")
+        }
+        val spotifySearchUrl = "https://open.spotify.com/search/$searchQuery"
 
         return SpotifyTrack(
             id = "itunes_${trackId ?: System.currentTimeMillis()}",
@@ -30,7 +36,7 @@ data class ITunesTrackDto(
             albumName = album,
             albumArtUrl = highResArt,
             previewUrl = previewUrl,
-            spotifyUrl = webUrl
+            spotifyUrl = spotifySearchUrl
         )
     }
 }

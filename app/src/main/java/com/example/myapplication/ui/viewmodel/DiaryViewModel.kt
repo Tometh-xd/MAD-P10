@@ -190,6 +190,12 @@ class DiaryViewModel(
     fun selectCustomTrack(title: String, artist: String) {
         val cleanTitle = title.trim().ifBlank { "Custom Song" }
         val cleanArtist = artist.trim().ifBlank { "Unknown Artist" }
+        val query = "$cleanTitle $cleanArtist"
+        val searchQuery = try {
+            java.net.URLEncoder.encode(query, "UTF-8")
+        } catch (_: Exception) {
+            query.replace(" ", "%20")
+        }
         val customTrack = SpotifyTrack(
             id = "custom_${System.currentTimeMillis()}",
             name = cleanTitle,
@@ -197,7 +203,7 @@ class DiaryViewModel(
             albumName = "Custom Entry",
             albumArtUrl = null,
             previewUrl = null,
-            spotifyUrl = "https://open.spotify.com/search/${cleanTitle.replace(" ", "%20")}"
+            spotifyUrl = "https://open.spotify.com/search/$searchQuery"
         )
         _selectedTrack.value = customTrack
     }
@@ -229,13 +235,25 @@ class DiaryViewModel(
         val note = _noteText.value.trim()
         if (note.isBlank()) return
 
+        val finalSpotifyUrl = if (track.spotifyUrl.contains("spotify.com") || track.spotifyUrl.contains("spotify:")) {
+            track.spotifyUrl
+        } else {
+            val query = "${track.name} ${track.artistName}".trim()
+            val encodedQuery = try {
+                java.net.URLEncoder.encode(query, "UTF-8")
+            } catch (_: Exception) {
+                query.replace(" ", "%20")
+            }
+            "https://open.spotify.com/search/$encodedQuery"
+        }
+
         val entry = DiaryEntry(
             songTitle = track.name,
             artistName = track.artistName,
             albumName = track.albumName,
             albumArtUrl = track.albumArtUrl,
             previewUrl = track.previewUrl,
-            spotifyUrl = track.spotifyUrl,
+            spotifyUrl = finalSpotifyUrl,
             note = note,
             mood = _selectedMood.value,
             timestamp = System.currentTimeMillis()
@@ -257,6 +275,9 @@ class DiaryViewModel(
     }
 
     fun deleteEntry(entry: DiaryEntry) {
+        if (_playingAudioUrl.value == entry.previewUrl) {
+            stopAudioPreview()
+        }
         viewModelScope.launch(Dispatchers.IO) {
             diaryRepository.deleteEntry(entry)
         }
@@ -352,7 +373,7 @@ class DiaryViewModel(
             
             Memory: "${entry.note}"
             
-            Spotify Link: ${entry.spotifyUrl}
+            Spotify Link: ${entry.effectiveSpotifyUrl}
         """.trimIndent()
 
         val sendIntent = Intent().apply {

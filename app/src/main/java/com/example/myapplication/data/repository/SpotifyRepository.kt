@@ -208,6 +208,11 @@ class SpotifyRepository {
 
         // Dynamic match generator for custom queries
         val formattedTitle = query.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        val searchQuery = try {
+            java.net.URLEncoder.encode("$formattedTitle Popular Artist", "UTF-8")
+        } catch (_: Exception) {
+            "$formattedTitle%20Popular%20Artist"
+        }
         return listOf(
             SpotifyTrack(
                 id = "dyn_1_${System.currentTimeMillis()}",
@@ -216,7 +221,7 @@ class SpotifyRepository {
                 albumName = "Single",
                 albumArtUrl = "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300&q=80",
                 previewUrl = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/3d/8e/3a/3d8e3a24-9b2f-2d88-39f2-2b36a188f509/mzaf_18174548039293818987.plus.aac.p.m4a",
-                spotifyUrl = "https://open.spotify.com/search/${formattedTitle.replace(" ", "%20")}"
+                spotifyUrl = "https://open.spotify.com/search/$searchQuery"
             )
         )
     }

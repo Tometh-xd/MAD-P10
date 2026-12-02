@@ -14,7 +14,14 @@ class DiaryStorage(context: Context) {
         val json = prefs.getString("entries_list", null) ?: return defaultSampleEntries()
         return try {
             val type = object : TypeToken<List<DiaryEntry>>() {}.type
-            gson.fromJson(json, type) ?: defaultSampleEntries()
+            val list: List<DiaryEntry> = gson.fromJson(json, type) ?: defaultSampleEntries()
+            list.map { entry ->
+                if (!entry.spotifyUrl.contains("spotify.com") && !entry.spotifyUrl.contains("spotify:")) {
+                    entry.copy(spotifyUrl = entry.effectiveSpotifyUrl)
+                } else {
+                    entry
+                }
+            }
         } catch (e: Exception) {
             defaultSampleEntries()
         }

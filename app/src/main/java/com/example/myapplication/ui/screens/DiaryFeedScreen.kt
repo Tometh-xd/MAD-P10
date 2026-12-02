@@ -63,6 +63,7 @@ fun DiaryFeedScreen(
     val context = LocalContext.current
     var showSpotifyConfigDialog by remember { mutableStateOf(false) }
     var entryToEdit by remember { mutableStateOf<DiaryEntry?>(null) }
+    var entryToDelete by remember { mutableStateOf<DiaryEntry?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -285,10 +286,11 @@ fun DiaryFeedScreen(
                             onToggleAudio = { viewModel.toggleAudioPreview(entry.previewUrl) },
                             onShare = { viewModel.shareEntry(context, entry) },
                             onEdit = { entryToEdit = entry },
-                            onDelete = { viewModel.deleteEntry(entry) },
+                            onDelete = { entryToDelete = entry },
                             onOpenSpotify = {
-                                if (entry.spotifyUrl.isNotBlank()) {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(entry.spotifyUrl))
+                                val url = entry.effectiveSpotifyUrl
+                                if (url.isNotBlank()) {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                                     context.startActivity(intent)
                                 }
                             }
@@ -314,6 +316,50 @@ fun DiaryFeedScreen(
             onSave = { updatedEntry ->
                 viewModel.updateEntry(updatedEntry)
                 entryToEdit = null
+            },
+            onDelete = {
+                entryToEdit = null
+                entryToDelete = entry
+            }
+        )
+    }
+
+    entryToDelete?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { entryToDelete = null },
+            containerColor = DarkSurface,
+            title = {
+                Text(
+                    text = "Delete Memory?",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = TextLight
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to delete \"${entry.songTitle}\" by ${entry.artistName} from your diary?",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 14.sp,
+                    color = TextMuted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteEntry(entry)
+                        entryToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935))
+                ) {
+                    Text("Delete", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { entryToDelete = null }) {
+                    Text("Cancel", fontFamily = FontFamily.SansSerif, color = TextMuted)
+                }
             }
         )
     }
@@ -467,7 +513,8 @@ fun EditEntryDialog(
     entry: DiaryEntry,
     availableMoods: List<String>,
     onDismiss: () -> Unit,
-    onSave: (DiaryEntry) -> Unit
+    onSave: (DiaryEntry) -> Unit,
+    onDelete: () -> Unit
 ) {
     var editedNote by remember { mutableStateOf(entry.note) }
     var editedMood by remember { mutableStateOf(entry.mood) }
@@ -548,8 +595,18 @@ fun EditEntryDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", fontFamily = FontFamily.SansSerif, color = TextMuted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    }
+                ) {
+                    Text("Delete", fontFamily = FontFamily.SansSerif, color = Color(0xFFE53935), fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", fontFamily = FontFamily.SansSerif, color = TextMuted)
+                }
             }
         }
     )
