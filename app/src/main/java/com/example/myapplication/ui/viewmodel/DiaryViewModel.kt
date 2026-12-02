@@ -2,25 +2,72 @@ package com.example.myapplication.ui.viewmodel
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.local.DiaryStorage
 import com.example.myapplication.data.model.DiaryEntry
 import com.example.myapplication.data.model.SpotifyTrack
+import com.example.myapplication.data.repository.DiaryRepository
 import com.example.myapplication.data.repository.SpotifyRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class DiaryViewModel(
+    private val diaryRepository: DiaryRepository,
     private val storage: DiaryStorage,
     private val spotifyRepository: SpotifyRepository = SpotifyRepository()
 ) : ViewModel() {
 
-    private val _diaryEntries = MutableStateFlow<List<DiaryEntry>>(emptyList())
-    val diaryEntries: StateFlow<List<DiaryEntry>> = _diaryEntries.asStateFlow()
+    // Audio Preview Player State
+    private var mediaPlayer: MediaPlayer? = null
+    private val _playingAudioUrl = MutableStateFlow<String?>(null)
+    val playingAudioUrl: StateFlow<String?> = _playingAudioUrl.asStateFlow()
+
+    private val _isAudioPlaying = MutableStateFlow(false)
+    val isAudioPlaying: StateFlow<Boolean> = _isAudioPlaying.asStateFlow()
+
+    // Room Database Flow
+    val allEntries: FlowState = diaryRepository.allEntries
+
+    // Feed Search & Mood Filter
+    private val _feedSearchQuery = MutableStateFlow("")
+    val feedSearchQuery: StateFlow<String> = _feedSearchQuery.asStateFlow()
+
+    private val _selectedFeedMood = MutableStateFlow("All")
+    val selectedFeedMood: StateFlow<String> = _selectedFeedMood.asStateFlow()
+
+    // Reactive Filtered Feed Entries
+    val filteredEntries: StateFlow<List<DiaryEntry>> = combine(
+        diaryRepository.allEntries,
+        _feedSearchQuery,
+        _selectedFeedMood
+    ) { entries, query, moodFilter ->
+        entries.filter { entry ->
+            val matchesMood = moodFilter == "All" || entry.mood.contains(moodFilter, ignoreCase = true) || moodFilter.contains(entry.mood, ignoreCase = true)
+            val matchesQuery = query.isBlank() ||
+                    entry.songTitle.contains(query, ignoreCase = true) ||
+                    entry.artistName.contains(query, ignoreCase = true) ||
+                    entry.note.contains(query, ignoreCase = true)
+            matchesMood && matchesQuery
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     // Spotify Source Tab: "search", "recently_played", "liked", "custom"
     private val _songSourceTab = MutableStateFlow("search")
@@ -38,6 +85,8 @@ class DiaryViewModel(
 
     private val _apiErrorMessage = MutableStateFlow<String?>(null)
     val apiErrorMessage: StateFlow<String?> = _apiErrorMessage.asStateFlow()
+
+    private var searchJob: Job? = null
 
     // New Entry Form State
     private val _selectedTrack = MutableStateFlow<SpotifyTrack?>(null)
@@ -59,6 +108,8 @@ class DiaryViewModel(
         "🚗 Roadtrip"
     )
 
+    val feedMoodFilters = listOf("All") + availableMoods
+
     init {
         val savedId = storage.getSpotifyClientId()
         val savedSecret = storage.getSpotifyClientSecret()
@@ -69,15 +120,23 @@ class DiaryViewModel(
         if (savedToken.isNotBlank()) {
             spotifyRepository.setUserAccessToken(savedToken)
         }
-        loadEntries()
+
+        viewModelScope.launch {
+            diaryRepository.loadEntries()
+        }
     }
 
-    private fun loadEntries() {
-        _diaryEntries.value = storage.getEntries()
+    fun onFeedSearchQueryChanged(query: String) {
+        _feedSearchQuery.value = query
+    }
+
+    fun onFeedMoodSelected(mood: String) {
+        _selectedFeedMood.value = mood
     }
 
     fun setSongSourceTab(tab: String) {
         _songSourceTab.value = tab
+        searchJob?.cancel()
         viewModelScope.launch {
             _isSearching.value = true
             _apiErrorMessage.value = null
@@ -105,13 +164,17 @@ class DiaryViewModel(
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             if (query.isBlank()) {
                 _searchResults.value = emptyList()
                 _apiErrorMessage.value = null
+                _isSearching.value = false
                 return@launch
             }
             _isSearching.value = true
+            // Lightning-fast 100ms debounce for immediate response while typing
+            delay(100L)
             _apiErrorMessage.value = null
             val result = spotifyRepository.searchTracks(query)
             _searchResults.value = result.getOrDefault(emptyList())
@@ -167,26 +230,108 @@ class DiaryViewModel(
         if (note.isBlank()) return
 
         val entry = DiaryEntry(
-            id = System.currentTimeMillis(),
             songTitle = track.name,
             artistName = track.artistName,
             albumName = track.albumName,
             albumArtUrl = track.albumArtUrl,
+            previewUrl = track.previewUrl,
             spotifyUrl = track.spotifyUrl,
             note = note,
             mood = _selectedMood.value,
             timestamp = System.currentTimeMillis()
         )
 
-        storage.saveEntry(entry)
-        loadEntries()
-        resetAddForm()
-        onSuccess()
+        viewModelScope.launch(Dispatchers.IO) {
+            diaryRepository.addEntry(entry)
+            withContext(Dispatchers.Main) {
+                resetAddForm()
+                onSuccess()
+            }
+        }
+    }
+
+    fun updateEntry(entry: DiaryEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            diaryRepository.updateEntry(entry)
+        }
     }
 
     fun deleteEntry(entry: DiaryEntry) {
-        storage.deleteEntry(entry.id)
-        loadEntries()
+        viewModelScope.launch(Dispatchers.IO) {
+            diaryRepository.deleteEntry(entry)
+        }
+    }
+
+    // Audio Preview Player Control
+    fun toggleAudioPreview(previewUrl: String?) {
+        if (previewUrl.isNullOrBlank()) return
+
+        if (_playingAudioUrl.value == previewUrl && _isAudioPlaying.value) {
+            pauseAudioPreview()
+            return
+        }
+
+        stopAudioPreview()
+        try {
+            mediaPlayer = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+                setDataSource(previewUrl)
+                setOnPreparedListener { mp ->
+                    mp.start()
+                    _playingAudioUrl.value = previewUrl
+                    _isAudioPlaying.value = true
+                }
+                setOnCompletionListener {
+                    _isAudioPlaying.value = false
+                    _playingAudioUrl.value = null
+                }
+                setOnErrorListener { _, _, _ ->
+                    _isAudioPlaying.value = false
+                    _playingAudioUrl.value = null
+                    true
+                }
+                prepareAsync()
+            }
+        } catch (e: Exception) {
+            Log.e("DiaryViewModel", "Failed to play audio preview", e)
+            _isAudioPlaying.value = false
+            _playingAudioUrl.value = null
+        }
+    }
+
+    private fun pauseAudioPreview() {
+        mediaPlayer?.let {
+            if (it.isPlaying) {
+                it.pause()
+                _isAudioPlaying.value = false
+            }
+        }
+    }
+
+    fun stopAudioPreview() {
+        mediaPlayer?.let {
+            try {
+                if (it.isPlaying) {
+                    it.stop()
+                }
+                it.release()
+            } catch (e: Exception) {
+                Log.e("DiaryViewModel", "Error stopping MediaPlayer", e)
+            }
+        }
+        mediaPlayer = null
+        _isAudioPlaying.value = false
+        _playingAudioUrl.value = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopAudioPreview()
     }
 
     private fun resetAddForm() {
@@ -221,13 +366,16 @@ class DiaryViewModel(
     }
 }
 
+private typealias FlowState = kotlinx.coroutines.flow.Flow<List<DiaryEntry>>
+
 class DiaryViewModelFactory(
+    private val diaryRepository: DiaryRepository,
     private val storage: DiaryStorage
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(DiaryViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return DiaryViewModel(storage) as T
+            return DiaryViewModel(diaryRepository, storage) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

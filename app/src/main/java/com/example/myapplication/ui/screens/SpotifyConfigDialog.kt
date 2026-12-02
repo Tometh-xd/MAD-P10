@@ -4,22 +4,29 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.BorderDark
+import com.example.myapplication.ui.theme.DarkSurface
+import com.example.myapplication.ui.theme.DarkSurfaceVariant
 import com.example.myapplication.ui.theme.GreenPrimary
-import com.example.myapplication.ui.theme.TextDark
-import com.example.myapplication.ui.theme.TextGray
+import com.example.myapplication.ui.theme.TextLight
+import com.example.myapplication.ui.theme.TextMuted
 import com.example.myapplication.ui.viewmodel.DiaryViewModel
 
 @Composable
@@ -32,44 +39,75 @@ fun SpotifyConfigDialog(
     var clientSecret by remember { mutableStateOf("") }
     var userToken by remember { mutableStateOf("") }
 
+    val scrollState = rememberScrollState()
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = DarkSurface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.MusicNote, contentDescription = null, tint = GreenPrimary, modifier = Modifier.padding(end = 8.dp))
                 Text(
-                    text = "Spotify Connection",
+                    text = "Spotify API Setup",
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = TextDark
+                    color = TextLight
                 )
             }
         },
         text = {
-            Column {
-                Text(
-                    text = "Tip: You can always use 'Add Own Song' to type any song manually without logging in! Or login via Spotify below:",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp,
-                    color = TextGray
-                )
+            Column(modifier = Modifier.verticalScroll(scrollState)) {
+                // Info Box
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant)
+                ) {
+                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Info, contentDescription = null, tint = GreenPrimary, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "No Spotify key? Tap 'Add Own Song' on the add screen to type any song manually for free without logging in!",
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp,
+                            color = TextLight,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "To search official Spotify tracks, paste your free Client ID from developer.spotify.com/dashboard below:",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
+                    color = TextMuted
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = clientId,
                     onValueChange = { clientId = it },
-                    label = { Text("Spotify Client ID", fontFamily = FontFamily.SansSerif) },
-                    placeholder = { Text("Enter 32-char Client ID") },
+                    label = { Text("Spotify Client ID", fontFamily = FontFamily.SansSerif, color = TextMuted) },
+                    placeholder = { Text("Enter 32-char Client ID", color = TextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = GreenPrimary)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GreenPrimary,
+                        unfocusedBorderColor = BorderDark,
+                        focusedTextColor = TextLight,
+                        unfocusedTextColor = TextLight,
+                        focusedContainerColor = DarkSurfaceVariant,
+                        unfocusedContainerColor = DarkSurfaceVariant
+                    )
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // 1-Click Login Button with response_type=code
                 Button(
                     onClick = {
                         val cleanId = clientId.trim()
@@ -91,31 +129,38 @@ fun SpotifyConfigDialog(
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary)
                 ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Login with Spotify (Code Flow)", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+                    Text("Login with Spotify", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, color = Color.White)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                HorizontalDivider(color = BorderDark)
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Or enter Client Secret / Manual Token:",
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp,
-                    color = TextGray
+                    color = TextMuted
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
                 OutlinedTextField(
                     value = clientSecret,
                     onValueChange = { clientSecret = it },
-                    label = { Text("Spotify Client Secret", fontFamily = FontFamily.SansSerif) },
+                    label = { Text("Spotify Client Secret", fontFamily = FontFamily.SansSerif, color = TextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = GreenPrimary)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GreenPrimary,
+                        unfocusedBorderColor = BorderDark,
+                        focusedTextColor = TextLight,
+                        unfocusedTextColor = TextLight,
+                        focusedContainerColor = DarkSurfaceVariant,
+                        unfocusedContainerColor = DarkSurfaceVariant
+                    )
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -123,11 +168,18 @@ fun SpotifyConfigDialog(
                 OutlinedTextField(
                     value = userToken,
                     onValueChange = { userToken = it },
-                    label = { Text("Manual OAuth Token", fontFamily = FontFamily.SansSerif) },
+                    label = { Text("Manual OAuth Token", fontFamily = FontFamily.SansSerif, color = TextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = GreenPrimary)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GreenPrimary,
+                        unfocusedBorderColor = BorderDark,
+                        focusedTextColor = TextLight,
+                        unfocusedTextColor = TextLight,
+                        focusedContainerColor = DarkSurfaceVariant,
+                        unfocusedContainerColor = DarkSurfaceVariant
+                    )
                 )
             }
         },
@@ -144,12 +196,12 @@ fun SpotifyConfigDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary)
             ) {
-                Text("Save Credentials", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+                Text("Save Credentials", fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", fontFamily = FontFamily.SansSerif)
+                Text("Close", fontFamily = FontFamily.SansSerif, color = TextMuted)
             }
         }
     )

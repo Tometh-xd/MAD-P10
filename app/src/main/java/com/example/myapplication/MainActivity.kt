@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.myapplication.data.local.DiaryStorage
+import com.example.myapplication.data.repository.DiaryRepository
 import com.example.myapplication.ui.screens.AddEntryScreen
 import com.example.myapplication.ui.screens.DiaryFeedScreen
 import com.example.myapplication.ui.theme.MyApplicationTheme
@@ -55,8 +56,9 @@ class MainActivity : ComponentActivity() {
 fun MusicDiaryApp(intent: Intent?) {
     val context = LocalContext.current
     val storage = remember { DiaryStorage(context.applicationContext) }
+    val repository = remember { DiaryRepository(storage) }
     val viewModel: DiaryViewModel = viewModel(
-        factory = DiaryViewModelFactory(storage)
+        factory = DiaryViewModelFactory(repository, storage)
     )
 
     // Extract Spotify Token from Deep Link redirect if user logs in via browser

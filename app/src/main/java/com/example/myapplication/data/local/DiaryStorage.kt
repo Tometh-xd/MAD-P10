@@ -31,7 +31,7 @@ class DiaryStorage(context: Context) {
         saveList(current)
     }
 
-    private fun saveList(list: List<DiaryEntry>) {
+    fun saveList(list: List<DiaryEntry>) {
         val json = gson.toJson(list)
         prefs.edit().putString("entries_list", json).apply()
     }

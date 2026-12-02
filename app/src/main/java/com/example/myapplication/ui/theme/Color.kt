@@ -3,9 +3,10 @@ package com.example.myapplication.ui.theme
 import androidx.compose.ui.graphics.Color
 
 val GreenPrimary = Color(0xFF1DB954)
-val GreenDark = Color(0xFF1AA34A)
-val WhiteBackground = Color(0xFFFFFFFF)
-val SurfaceLight = Color(0xFFF7F9F7)
-val BorderLight = Color(0xFFE2E8E2)
-val TextDark = Color(0xFF111111)
-val TextGray = Color(0xFF666666)
+val GreenAccent = Color(0xFF1ED760)
+val DarkBackground = Color(0xFF121212)
+val DarkSurface = Color(0xFF1E1E1E)
+val DarkSurfaceVariant = Color(0xFF282828)
+val BorderDark = Color(0xFF2E2E2E)
+val TextLight = Color(0xFFFFFFFF)
+val TextMuted = Color(0xFFB3B3B3)
